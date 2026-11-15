@@ -400,6 +400,20 @@ public class VideoScreenBlockEntity extends BlockEntity implements MenuProvider 
         playbackPositionMs = 0; playbackStartedMs = Long.MIN_VALUE;
         isPlaying = false; stopped = true; syncToClient();
     }
+    /** Replace an expired address for the same episode while keeping this screen's controls and access settings. */
+    public boolean replaceUnavailableSource(String failedUrl, Video replacement) {
+        if (!isMaster() || !currentVideoUrl.equals(failedUrl) || replacement == null
+                || replacement.getUrl() == null || replacement.getUrl().isBlank()
+                || replacement.getUrl().equals(failedUrl)) return false;
+        currentVideoUrl = replacement.getUrl();
+        currentVideoTitle = replacement.getTitle();
+        playbackPositionMs = 0;
+        playbackStartedMs = isPlaying ? SyncClock.nowMs() + START_DELAY_MS : Long.MIN_VALUE;
+        reportedDurations.clear(); reportedDurationsUrl = "";
+        nextCancelled = false;
+        syncToClient();
+        return true;
+    }
     public void play() {
         if (!currentVideoUrl.isBlank()) {
             refreshPlaybackPosition();

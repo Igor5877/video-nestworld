@@ -24,7 +24,7 @@ public final class AniuaCommand {
         source.sendSuccess(() -> Component.literal("AniUA: шукаю " + input + "…"), false);
         HikkaCatalogClient.resolve(input).thenCompose(slug -> {
             java.util.Map<String, String> sources = VideoSourceResolver.load(server.getServerDirectory().toPath());
-            return AniuaApiClient.loadEpisodes(slug, sources);
+            return AniuaApiClient.refreshEpisodes(slug, sources);
         })
                 .whenComplete((category, error) -> server.execute(() -> {
             if (error != null) {

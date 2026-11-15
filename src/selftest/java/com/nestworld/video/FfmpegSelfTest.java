@@ -17,7 +17,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,7 +35,6 @@ public class FfmpegSelfTest {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (!Boolean.getBoolean("nestworldvideo.ffmpegtest") || event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getInstance();
-        GLFW.glfwHideWindow(mc.getWindow().getWindow());
         mc.options.pauseOnLostFocus = false;
         if (failure != null) { failure.printStackTrace(); System.out.println("NESTWORLD FFMPEG TEST FAIL"); mc.stop(); return; }
         if (System.nanoTime() - start > 600_000_000_000L) { System.out.println("NESTWORLD FFMPEG TEST TIMEOUT"); mc.stop(); return; }
@@ -71,7 +69,7 @@ public class FfmpegSelfTest {
                     master.play();
                     playStart = System.nanoTime();
                     serverReady = true;
-                    System.out.println("NESTWORLD FFMPEG TEST: wall assembled, playing " + URL);
+                    System.out.println("NESTWORLD FFMPEG TEST: wall assembled, playing host " + java.net.URI.create(URL).getHost());
                 } catch (Throwable t) { failure = t; }
             });
         }

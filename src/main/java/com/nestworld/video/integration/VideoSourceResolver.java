@@ -37,15 +37,13 @@ public final class VideoSourceResolver {
     private VideoSourceResolver() {}
 
     public static String resolve(JsonObject episode, Map<String, String> overrides) {
+        String configured = configured(episode, overrides);
+        if (!configured.isBlank()) return configured;
         for (String field : new String[]{"m3u8", "real_url", "video_url"}) {
             String candidate = value(episode, field);
             if (AniuaApiClient.isSupportedMediaUrl(candidate)) return candidate;
         }
-        String provider = value(episode, "player").toLowerCase(java.util.Locale.ROOT);
-        String id = value(episode, "episode_id");
-        if (id.isEmpty()) id = value(episode, "player_id");
-        String configured = overrides.getOrDefault(provider + ":" + id, "");
-        return AniuaApiClient.isSupportedMediaUrl(configured) ? configured : "";
+        return "";
     }
 
     /** Resolve a direct URL, an administrator mapping, or a supported Ashdi player page. */
@@ -87,10 +85,16 @@ public final class VideoSourceResolver {
     }
 
     private static String resolveDirectOrOverride(JsonObject episode, Map<String, String> overrides) {
+        String configured = configured(episode, overrides);
+        if (!configured.isBlank()) return configured;
         for (String field : new String[]{"m3u8", "real_url", "video_url"}) {
             String candidate = value(episode, field);
             if (AniuaApiClient.isSupportedMediaUrl(candidate)) return candidate;
         }
+        return "";
+    }
+
+    private static String configured(JsonObject episode, Map<String, String> overrides) {
         String provider = value(episode, "player").toLowerCase(Locale.ROOT);
         String id = value(episode, "episode_id");
         if (id.isEmpty()) id = value(episode, "player_id");

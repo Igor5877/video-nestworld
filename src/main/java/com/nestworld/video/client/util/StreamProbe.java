@@ -29,7 +29,11 @@ final class StreamProbe {
     private StreamProbe() {}
 
     static void probeAsync(String url) {
-        Thread thread = new Thread(() -> probe(url), "nestworld-video-probe");
+        probeAsync(url, status -> {});
+    }
+
+    static void probeAsync(String url, java.util.function.IntConsumer onStatus) {
+        Thread thread = new Thread(() -> onStatus.accept(probe(url)), "nestworld-video-probe");
         thread.setDaemon(true);
         thread.start();
     }
@@ -39,12 +43,12 @@ final class StreamProbe {
         return query < 0 ? address : address.substring(0, query) + "?<redacted>";
     }
 
-    private static void probe(String url) {
+    private static int probe(String url) {
         String shown = safe(url);
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(15))
-                    .header("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
+                    .header("User-Agent", com.nestworld.video.relay.OriginHeaders.userAgentFor(url))
                     .header("Range", "bytes=0-" + (MAX_BYTES - 1))
                     .GET().build();
             HttpResponse<java.io.InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -73,6 +77,7 @@ final class StreamProbe {
                         + "for this region/network or require different headers.", response.statusCode());
             else if (!playlist && type.toLowerCase().contains("html"))
                 LOGGER.warn("Nestworld Video probe: got an HTML page instead of a video (blocked or redirected).");
+            return response.statusCode();
         } catch (IOException e) {
             LOGGER.warn("Nestworld Video probe: {} could not be reached: {}: {}. The host is probably blocked "
                     + "or unreachable from this network.", shown, e.getClass().getSimpleName(), e.getMessage());
@@ -81,5 +86,6 @@ final class StreamProbe {
         } catch (RuntimeException e) {
             LOGGER.warn("Nestworld Video probe failed for {}: {}", shown, e.toString());
         }
+        return 0;
     }
 }

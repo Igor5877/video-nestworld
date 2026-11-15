@@ -42,6 +42,10 @@ public abstract class Display {
     public abstract boolean isLoading();
     public abstract boolean isBuffering();
     public abstract boolean isBroken();
+    /** An explicit HTTP refusal from the media host, rather than a decoder or relay failure. */
+    public boolean isSourceUnavailable() { return false; }
+    /** Short, user-facing explanation for a failed source, or null. */
+    public String failureReason() { return null; }
     public abstract boolean isEnded();
     /** True exactly once, after a video that actually showed frames has played to its end. */
     public abstract boolean pollEnded();

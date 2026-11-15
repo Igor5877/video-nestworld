@@ -31,7 +31,6 @@ public final class RelayServer {
     private static final Logger LOG = Logger.getLogger("nestworldvideo.relay");
     private static final Pattern URI_ATTRIBUTE = Pattern.compile("URI=\"([^\"]+)\"");
     private static final int MAX_URLS_PER_SOURCE = 60_000, MAX_REDIRECTS = 4, MAX_PLAYLIST_BYTES = 4_000_000, MAX_SEGMENT_BYTES = 96_000_000;
-    private static final String USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18";
 
     /** A video the relay knows about: its playlists and files, addressed by small integers. */
     private static final class Source {
@@ -189,8 +188,11 @@ public final class RelayServer {
         } catch (NumberFormatException e) {
             reply(exchange, 404, "text/plain", new byte[0]);
         } catch (Exception e) {
-            LOG.warning("relay request failed: " + e);
-            try { reply(exchange, 502, "text/plain", new byte[0]); } catch (IOException ignored) { }
+            OriginHttpException refused = originRefusal(e);
+            if (refused != null) LOG.warning("relay origin refused request: " + refused.getMessage());
+            else LOG.warning("relay request failed: " + e);
+            try { reply(exchange, refused == null ? 502 : refused.status, "text/plain", new byte[0]); }
+            catch (IOException ignored) { }
         } finally {
             exchange.close();
         }
@@ -340,6 +342,22 @@ public final class RelayServer {
     /** The host answered with a server error (5xx): worth asking again. */
     private static final class RetryableException extends IOException { RetryableException(String m) { super(m); } }
 
+    private static final class OriginHttpException extends IOException {
+        final int status;
+        OriginHttpException(int status, String url) {
+            super("HTTP " + status + " for " + safe(url));
+            this.status = status;
+        }
+    }
+
+    private static OriginHttpException originRefusal(Throwable failure) {
+        while (failure != null) {
+            if (failure instanceof OriginHttpException refused) return refused;
+            failure = failure.getCause();
+        }
+        return null;
+    }
+
     // Download speed: measured over the periods in which at least one download is running (parallel downloads share them).
     private int activeDownloads;
     private long busySinceNanos, busyBytes;
@@ -382,7 +400,8 @@ public final class RelayServer {
                 if (!allowPrivateOrigins.getAsBoolean()) com.nestworld.video.security.UrlSafety.requirePublic(current);
                 else if (!current.startsWith("http")) throw new IOException("only http(s) is allowed");
                 HttpRequest request = HttpRequest.newBuilder(URI.create(current)).timeout(Duration.ofSeconds(45))
-                        .header("User-Agent", USER_AGENT).header("Referer", source.referer).GET().build();
+                        .header("User-Agent", OriginHeaders.userAgentFor(current))
+                        .header("Referer", source.referer).GET().build();
                 response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
                 int code = response.statusCode();
                 if (code / 100 != 3) break;
@@ -394,7 +413,8 @@ public final class RelayServer {
             if (response.statusCode() / 100 != 2) {
                 response.body().close();
                 String why = "origin answered " + response.statusCode() + " for " + safe(url);
-                throw response.statusCode() >= 500 ? new RetryableException(why) : new IOException(why);
+                throw response.statusCode() >= 500 ? new RetryableException(why)
+                        : new OriginHttpException(response.statusCode(), url);
             }
             byte[] body;
             try (var in = response.body()) {

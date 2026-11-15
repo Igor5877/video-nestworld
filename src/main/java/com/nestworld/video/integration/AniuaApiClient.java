@@ -35,7 +35,7 @@ public final class AniuaApiClient {
     private static final long CACHE_TTL_NANOS = Duration.ofMinutes(15).toNanos();
     private static final int MAX_CACHE_ENTRIES = 128;
     private static final Gson GSON = new Gson();
-    private record CachedCategory(long expiresAt, String json) {}
+    private record CachedCategory(long expiresAt, long requestedAt, String json) {}
     private static final ConcurrentHashMap<String, CachedCategory> CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, CompletableFuture<Category>> IN_FLIGHT = new ConcurrentHashMap<>();
     private AniuaApiClient() {}
@@ -56,13 +56,28 @@ public final class AniuaApiClient {
         CompletableFuture<Category> shared = IN_FLIGHT.computeIfAbsent(cacheKey, key ->
                 loadEpisodesUncached(slug, safeSources)
                     .thenApply(category -> {
-                        putCache(key, new CachedCategory(System.nanoTime() + CACHE_TTL_NANOS,
+                        putCache(key, new CachedCategory(System.nanoTime() + CACHE_TTL_NANOS, now,
                                 GSON.toJson(category)));
                         return category;
                     }));
         CompletableFuture<Category> owned = shared;
         shared.whenComplete((ignored, error) -> IN_FLIGHT.remove(cacheKey, owned));
         return shared.thenApply(category -> copy(GSON.toJson(category)));
+    }
+
+    /** Re-fetch episode sources when a saved media URL has expired or the host has withdrawn it. */
+    public static CompletableFuture<Category> refreshEpisodes(String slug, Map<String, String> sources) {
+        if (slug == null || !slug.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,299}"))
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Некоректний slug аніме"));
+        Map<String, String> safeSources = sources == null ? Map.of() : Map.copyOf(sources);
+        String key = slug + "|" + safeSources.hashCode();
+        long requestedAt = System.nanoTime();
+        CACHE.remove(key);
+        IN_FLIGHT.remove(key);
+        return loadEpisodesUncached(slug, safeSources).thenApply(category -> {
+            putCache(key, new CachedCategory(System.nanoTime() + CACHE_TTL_NANOS, requestedAt, GSON.toJson(category)));
+            return copy(GSON.toJson(category));
+        });
     }
 
     /** Clear remote metadata after an administrator changes source mappings. */
@@ -76,7 +91,8 @@ public final class AniuaApiClient {
                 if (iterator.hasNext()) CACHE.remove(iterator.next());
             }
         }
-        CACHE.put(key, value);
+        // A slower request begun before a manual refresh must not restore the stale URL afterwards.
+        CACHE.merge(key, value, (old, incoming) -> old.requestedAt() > incoming.requestedAt() ? old : incoming);
     }
 
     private static Category copy(String json) {

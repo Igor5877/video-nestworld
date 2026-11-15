@@ -40,6 +40,23 @@ public final class CatalogueSelfTest {
         check(restored.getSeason().equals("Сезон 2") && restored.getVideos().get(0).getDub().equals("Команда А"),"JSON metadata round trip");
         check(!AniuaApiClient.isSupportedMediaUrl("file:///etc/passwd") &&
                 !AniuaApiClient.isSupportedMediaUrl("https://127.0.0.1/test.mp4"),"media validation");
-        System.out.println("NESTWORLD CATALOGUE PASS: metadata, legacy config, unavailable entries, numeric sort, partial search, seasons, poster, JSON");
+        var sourceEpisode=JsonParser.parseString("""
+            {"episode":1,"episode_id":"298258","player":"ashdi","m3u8":"https://ashdi.vip/old.m3u8"}
+            """).getAsJsonObject();
+        check(VideoSourceResolver.resolve(sourceEpisode, Map.of("ashdi:298258", "https://licensed.example.org/episode.mp4"))
+                .equals("https://licensed.example.org/episode.mp4"), "administrator source overrides stale provider address");
+        check(VideoSourceResolver.resolveAsync(sourceEpisode, Map.of("ashdi:298258", "https://licensed.example.org/episode.mp4"))
+                .join().equals("https://licensed.example.org/episode.mp4"), "async import also prioritizes administrator source");
+        var old=new Video("Епізод 1 — Назва — Команда", "AniUA • епізод 1", "https://ashdi.vip/old.m3u8", "", "");
+        old.setEpisodeInfo("1", "Команда", "Назва", "ashdi");
+        var changed=new Video("Епізод 1 — Назва — Команда", "AniUA • епізод 1", "https://ashdi.vip/new.m3u8", "", "");
+        changed.setEpisodeInfo("1", "Команда", "Назва", "ashdi");
+        var other=new Video("Епізод 2 — Назва — Команда", "AniUA • епізод 2", "https://ashdi.vip/other.m3u8", "", "");
+        other.setEpisodeInfo("2", "Команда", "Назва", "ashdi");
+        check(EpisodeSourceRefresh.replacement(old, new Category("AniUA: test", List.of(other, changed))) == changed,
+                "refresh picks the same episode regardless of API order");
+        check(EpisodeSourceRefresh.replacement(old, new Category("AniUA: test", List.of(changed, changed))) == null,
+                "ambiguous refresh cannot switch episodes");
+        System.out.println("NESTWORLD CATALOGUE PASS: metadata, ordering, overrides, source refresh identity");
     }
 }

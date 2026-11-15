@@ -62,6 +62,7 @@ minecraft {
             workingDirectory project.file(project.hasProperty('selftest') || project.hasProperty('ffmpegtest') || project.hasProperty('shadertest') || project.hasProperty('guitest') ? 'build/selftest-run' : 'run')
             if (project.hasProperty('selftest')) property 'nestworldvideo.selftest', 'true'
             if (project.hasProperty('ffmpegtest')) property 'nestworldvideo.ffmpegtest', 'true'
+            if (project.hasProperty('ffmpegtesturlfile')) property 'nestworldvideo.testurl', file(project.property('ffmpegtesturlfile')).text.trim()
             if (project.hasProperty('guitest')) property 'nestworldvideo.guitest', 'true'
             if (project.hasProperty('guiscale')) property 'nestworldvideo.guiscale', project.property('guiscale')
             if (project.hasProperty('guiurl')) property 'nestworldvideo.guiurl', project.property('guiurl')

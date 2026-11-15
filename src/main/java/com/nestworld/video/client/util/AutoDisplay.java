@@ -47,7 +47,7 @@ final class AutoDisplay extends Display {
 
     @Override public void tick() {
         delegate.tick();
-        if (!fellBack && delegate.isBroken()) {
+        if (!fellBack && delegate.isBroken() && !delegate.isSourceUnavailable()) {
             LOGGER.warn("Nestworld Video: FFmpeg could not play {}; switching to VLC (WaterMedia)", url.contains("?") ? url.substring(0, url.indexOf('?')) + "?<redacted>" : url);
             fallBack();
         }
@@ -63,7 +63,9 @@ final class AutoDisplay extends Display {
     @Override public boolean isLoading() { return delegate.isLoading(); }
     @Override public boolean isBuffering() { return delegate.isBuffering(); }
     /** While FFmpeg is still being replaced the screen should keep showing the loading animation, not an error. */
-    @Override public boolean isBroken() { return fellBack && delegate.isBroken(); }
+    @Override public boolean isBroken() { return (fellBack || delegate.isSourceUnavailable()) && delegate.isBroken(); }
+    @Override public boolean isSourceUnavailable() { return delegate.isSourceUnavailable(); }
+    @Override public String failureReason() { return delegate.failureReason(); }
     @Override public boolean isEnded() { return delegate.isEnded(); }
     @Override public boolean pollEnded() { return delegate.pollEnded(); }
     @Override public long getDuration() { return delegate.getDuration(); }

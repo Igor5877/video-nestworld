@@ -24,6 +24,16 @@ public final class HlsVariants {
     /** The rendition to open, its height (0 = unknown or not a master playlist) and the next lower height on offer (0 = none). */
     public record Choice(String url, int height, int lowerHeight) {}
 
+    /** Both a request with Referer and one without it were refused by the origin. */
+    public static final class SourceUnavailableException extends RuntimeException {
+        private final int status;
+        public SourceUnavailableException(int status) {
+            super("video source answered HTTP " + status);
+            this.status = status;
+        }
+        public int status() { return status; }
+    }
+
     /**
      * Returns the URL to open: the best variant not taller than {@code maxHeight} (0 = no limit), or the
      * original URL when it is not a master playlist, has separate audio renditions, or cannot be read.
@@ -44,14 +54,38 @@ public final class HlsVariants {
                     .header("User-Agent", userAgent).GET();
             if (referer != null && !referer.isEmpty()) request.header("Referer", referer);
             HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 403 || response.statusCode() == 410) {
+                // VLC does not send our explicit Referer. Preserve the fallback if that changes the answer.
+                if (referer == null || referer.isEmpty() || refusedWithoutReferer(url, userAgent))
+                    throw new SourceUnavailableException(response.statusCode());
+                return new Choice(url, 0, 0);
+            }
             if (response.statusCode() != 200) return new Choice(url, 0, 0);
             return choose(response.body(), response.uri(), maxHeight, bitsPerSecond, url);
+        } catch (SourceUnavailableException e) {
+            throw e;
         } catch (java.io.IOException | RuntimeException e) {
             LOGGER.debug("Nestworld Video: could not read playlist, opening as is: {}", e.toString());
             return new Choice(url, 0, 0);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new Choice(url, 0, 0);
+        }
+    }
+
+    private static boolean refusedWithoutReferer(String url, String userAgent) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
+                    .header("User-Agent", userAgent).GET().build();
+            HttpResponse<java.io.InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (var body = response.body()) {
+                return response.statusCode() == 403 || response.statusCode() == 410;
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

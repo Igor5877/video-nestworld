@@ -301,6 +301,14 @@ public class VideoScreenScreen extends AbstractContainerScreen<VideoScreenMenu> 
         nextPage=button("›",W-40,H-110,28,b->{page++;refreshEntries();});
         qualityButton=button(qualityLabel(),W-40-8-96,H-110,96,b->cycleQuality());
         qualityButton.setTooltip(Tooltip.create(Component.literal("Максимальна якість відео (HLS). Потік перезапуститься.")));
+        if(detail() && selected!=null && selected.getName()!=null && selected.getName().startsWith("AniUA:")) {
+            var refreshButton=button("Оновити",W-40-8-96-72,H-110,68,b->{
+                if(loading) return;
+                status="Оновлюю посилання на відео…";
+                request("refresh",selected.getName().substring("AniUA:".length()).trim());
+            });
+            refreshButton.setTooltip(Tooltip.create(Component.literal("Завантажити нові посилання серій з AniUA, якщо джерело повернуло HTTP 403")));
+        }
         // Transport row: three big actions on the left, seek and volume tucked into one cluster on the right.
         int ty=H-34, sliderW=60, introW=62, cluster=30+4+30+4+introW+10+sliderW;
         int bw=(W-24-cluster-12-8)/3;
@@ -374,8 +382,11 @@ public class VideoScreenScreen extends AbstractContainerScreen<VideoScreenMenu> 
                 if(view==View.SEARCH) page=0;
                 status=results.isEmpty() ? "Нічого не знайдено. Спробуй коротшу або іншу назву." :
                         "Вибери аніме та сезон"+(results.size()==50 ? ". Перші 50 збігів; уточни назву." : ".");
-            } else if(result.action().equals("load")) {
-                openLoaded(new Gson().fromJson(result.body(),Category.class));return;
+            } else if(result.action().equals("load") || result.action().equals("refresh")) {
+                boolean refreshed=result.action().equals("refresh");
+                openLoaded(new Gson().fromJson(result.body(),Category.class));
+                if(refreshed) status="Посилання оновлено. Обери серію знову.";
+                return;
             }
             refreshEntries();
         } catch(Exception e) {status="Не вдалося прочитати відповідь. Повтори пошук.";refreshEntries();}
@@ -930,7 +941,8 @@ public class VideoScreenScreen extends AbstractContainerScreen<VideoScreenMenu> 
             var display=screen==null?null:ClientVideoManager.getInstance().getDisplay(screen.getBlockPos());
             boolean isPlaying=screen!=null && screen.isPlaying(), isStopped=screen==null || screen.isStopped();
             // Fills ignore colours without an alpha channel (GOLD is an RGB text colour), so force it opaque.
-            int stateColor=0xFF000000|(isPlaying?GOLD:isStopped?0x6B7885:0x6FA8DC);
+            boolean unavailable=display!=null && display.isSourceUnavailable();
+            int stateColor=0xFF000000|(unavailable?0xE98383:isPlaying?GOLD:isStopped?0x6B7885:0x6FA8DC);
             int cardX=leftPos+12,cardY=topPos+imageHeight-84,cardW=imageWidth-24;
             StarMenuPaint.round(g,cardX,cardY,cardW,44,5,0xFF243545);
             StarMenuPaint.round(g,cardX,cardY,3,44,1,stateColor);
@@ -944,8 +956,9 @@ public class VideoScreenScreen extends AbstractContainerScreen<VideoScreenMenu> 
             int timeWidth=font.width(time);
             g.drawString(font,font.plainSubstrByWidth(name,Math.max(1,cardW-timeWidth-34)),cardX+11,cardY+7,GOLD,false);
             g.drawString(font,time,cardX+cardW-9-timeWidth,cardY+7,TEXT,false);
-            String state=tr(screen==null?"error.unloaded":isPlaying?"playing":isStopped?"stopped":"paused").getString();
-            g.drawString(font,(isPlaying?"▶ ":isStopped?"■ ":"❚❚ ")+state,cardX+11,cardY+20,stateColor,false);
+            String state=unavailable?display.failureReason():tr(screen==null?"error.unloaded":isPlaying?"playing":isStopped?"stopped":"paused").getString();
+            String stateLine=unavailable?state:(isPlaying?"▶ ":isStopped?"■ ":"❚❚ ")+state;
+            g.drawString(font,font.plainSubstrByWidth(stateLine,Math.max(1,cardW-120)),cardX+11,cardY+20,stateColor,false);
             int barX=cardX+11,barY=cardY+33,barW=cardW-22;
             boolean hoverBar=overBar(mouseX,mouseY) && canSeekOnBar();
             StarMenuPaint.round(g,barX,barY,barW,hoverBar?6:4,2,0xFF34495C);

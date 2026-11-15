@@ -6,6 +6,7 @@ import com.nestworld.video.block.VideoScreenBlockEntity;
 import com.nestworld.video.network.Networking;
 import com.nestworld.video.network.PacketScreenWatch;
 import com.nestworld.video.network.PacketVideoEnded;
+import com.nestworld.video.network.PacketSourceUnavailable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
@@ -27,6 +28,8 @@ public class ClientVideoManager {
     private final Map<BlockPos, Long> relayFailedUntil = new ConcurrentHashMap<>();
     private final Map<BlockPos, Long> relayStartedNanos = new ConcurrentHashMap<>();
     private final Map<BlockPos, String> lastEndReports = new ConcurrentHashMap<>();
+    /** One repair request per screen/source during this client session. */
+    private final Map<BlockPos, String> lastSourceRefreshReports = new ConcurrentHashMap<>();
     /** Announcement of the next episode, shown a few seconds before the current one ends. */
     public record NextUp(BlockPos pos, int seconds, String title) {}
     public static final long NEXT_UP_MS = 5_000;
@@ -395,6 +398,11 @@ public class ClientVideoManager {
                 }
             }
             if (current != null) current.tick();
+            if (current != null && current.isSourceUnavailable()
+                    && !current.getUrl().equals(lastSourceRefreshReports.get(pos))) {
+                lastSourceRefreshReports.put(pos, current.getUrl());
+                Networking.INSTANCE.sendToServer(new PacketSourceUnavailable(pos, current.getUrl()));
+            }
             int lower = current == null ? 0 : current.lowerQualitySuggestion();
             if (lower > 0) { lowerQuality(pos, current, lower); continue; }
             // The server's timeline ran past the end of the stream (e.g. the decoder only just started or lagged): report it
@@ -554,6 +562,7 @@ public class ClientVideoManager {
         desiredScreens.clear();
         lastViewerReports.clear();
         lastHistoryRecords.clear();
+        lastSourceRefreshReports.clear();
         nextUp = null;
     }
 }

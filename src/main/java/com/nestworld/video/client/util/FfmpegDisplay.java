@@ -34,7 +34,6 @@ import java.util.ArrayList;
  */
 public final class FfmpegDisplay extends Display {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String USER_AGENT = "VLC/3.0.18 LibVLC/3.0.18";
     private static final long STARTUP_TIMEOUT_NANOS = 90_000_000_000L;
     private static final long SEEK_DRIFT_US = 2_000_000L;
     private static final long FRAME_BUDGET_BYTES = 96L << 20;
@@ -51,6 +50,7 @@ public final class FfmpegDisplay extends Display {
     private volatile StreamInfo info;
     private volatile AlAudio audio;
     private volatile String error;
+    private volatile boolean sourceUnavailable;
     private volatile boolean closed, eos;
     private volatile long openedNanos;
     private volatile int expectedGeneration;
@@ -114,10 +114,11 @@ public final class FfmpegDisplay extends Display {
             }
             if (closed) return;
             String referer = origin(source);
+            String userAgent = com.nestworld.video.relay.OriginHeaders.userAgentFor(source);
             int limit = NestworldConfig.MAX_VIDEO_HEIGHT.get();
             if (heightCap > 0) limit = limit == 0 ? heightCap : Math.min(limit, heightCap);
             // What the connection managed lately (measured by the local cache) rules out renditions it could not keep up with.
-            HlsVariants.Choice choice = HlsVariants.pickChoice(source, limit, LocalStreamCache.throughputBitsPerSecond(), USER_AGENT, referer);
+            HlsVariants.Choice choice = HlsVariants.pickChoice(source, limit, LocalStreamCache.throughputBitsPerSecond(), userAgent, referer);
             chosenHeight = choice.height(); lowerHeight = choice.lowerHeight();
             String target = LocalStreamCache.wrap(choice.url());
             // A viewer joining a running video: fetch the part of the stream it starts at while the decoder opens.
@@ -126,8 +127,12 @@ public final class FfmpegDisplay extends Display {
             VideoDecoder created = FfmpegLibs.newDecoder();
             decoder = created;
             openedNanos = System.nanoTime();
-            created.open(target, USER_AGENT, referer, new Listener());
+            created.open(target, userAgent, referer, new Listener());
             if (closed) created.close();
+        } catch (HlsVariants.SourceUnavailableException e) {
+            sourceUnavailable = true;
+            error = "Відео недоступне (HTTP " + e.status() + ")";
+            LOGGER.warn("Nestworld Video: source refused playlist for {} with HTTP {}", safe(url), e.status());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Throwable t) {
@@ -720,6 +725,9 @@ public final class FfmpegDisplay extends Display {
         boolean libsReady = FfmpegLibs.state() == FfmpegLibs.State.READY;
         return libsReady && !frameShown && openedNanos != 0 && System.nanoTime() - openedNanos > STARTUP_TIMEOUT_NANOS;
     }
+
+    @Override public boolean isSourceUnavailable() { return sourceUnavailable; }
+    @Override public String failureReason() { return sourceUnavailable ? error : null; }
 
     /** At the very end the audio often stops a moment before the last video frames: the clock stands still, so wait it out. */
     private long eosMediaUs = Long.MIN_VALUE, eosStallSince;

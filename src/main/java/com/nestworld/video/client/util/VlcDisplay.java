@@ -52,16 +52,22 @@ public class VlcDisplay extends Display {
     // A little extra headroom makes HLS playback tolerate short network jitter.
     // VLC's default in this setup is only 1000 ms; this affects startup latency,
     // not Minecraft's server-side traffic.
-    private static String[] vlcOptions() {
+    private static String[] vlcOptions(String source) {
         // For HLS streams with several renditions VLC's default adaptive logic may stay on a low one;
         // "highest" picks the best variant, optionally capped at the chosen height.
         // Neither has any effect on plain mp4 files.
         int maxHeight = NestworldConfig.MAX_VIDEO_HEIGHT.get();
-        return maxHeight > 0
-                ? new String[]{"--network-caching=3000", "--adaptive-logic=highest", "--adaptive-maxheight=" + maxHeight}
-                : new String[]{"--network-caching=3000", "--adaptive-logic=highest"};
+        java.util.List<String> options = new java.util.ArrayList<>();
+        options.add("--network-caching=3000");
+        options.add("--adaptive-logic=highest");
+        if (maxHeight > 0) options.add("--adaptive-maxheight=" + maxHeight);
+        if ("Mozilla/5.0".equals(com.nestworld.video.relay.OriginHeaders.userAgentFor(source)))
+            options.add(":http-user-agent=Mozilla/5.0");
+        return options.toArray(String[]::new);
     }
     private boolean resolutionLogged, probeStarted;
+    private volatile boolean probeCompleted, sourceUnavailable;
+    private volatile String failureReason;
     // Seeking an HLS stream can trigger another segment fetch and visible stall.
     // Correct only larger drift and wait until the decoder has left buffering.
     private static final long SEEK_DRIFT_THRESHOLD_MS = 2_000;
@@ -77,7 +83,7 @@ public class VlcDisplay extends Display {
             // can then be applied before playback begins, avoiding a visible start
             // from 0 ms followed by a jump to the synchronized position.
             this.player.setRepeatMode(false);
-            this.player.startPaused(new URI(source), vlcOptions());
+            this.player.startPaused(new URI(source), vlcOptions(source));
             this.setPlaying(true);
         } catch (Exception e) {
             this.player.release();
@@ -130,9 +136,16 @@ public class VlcDisplay extends Display {
                 && (player.isEnded() || player.isBroken());
         if (failedBeforeFrame && !probeStarted) {
             probeStarted = true;
-            StreamProbe.probeAsync(source);
+            StreamProbe.probeAsync(source, status -> {
+                if (status == 403 || status == 410) {
+                    failureReason = "Відео недоступне (HTTP " + status + ")";
+                    sourceUnavailable = true;
+                }
+                probeCompleted = true;
+            });
         }
-        if (!startupRetried && isPlaying && failedBeforeFrame && !isStartupTimedOut()) {
+        if (!startupRetried && isPlaying && failedBeforeFrame && probeCompleted
+                && !sourceUnavailable && !isStartupTimedOut()) {
             long now = System.nanoTime();
             if (retryAfterNanos == 0) retryAfterNanos = now + 1_000_000_000L;
             if (now >= retryAfterNanos) {
@@ -152,7 +165,7 @@ public class VlcDisplay extends Display {
                 lastMediaProgressNanos = 0;
                 lastLoggedDecodedFrames = lastLoggedUploadedFrames = 0;
                 player.setRepeatMode(false);
-                player.startPaused(URI.create(source), vlcOptions());
+                player.startPaused(URI.create(source), vlcOptions(source));
             }
         } else {
             retryAfterNanos = 0;
@@ -324,11 +337,13 @@ public class VlcDisplay extends Display {
         // WaterMedia reports a null raw player as broken while it is still
         // initializing the VLC component. Treat that as loading until the
         // startup timeout expires; only inspect its error state once raw exists.
-        return (player.raw() != null && player.isBroken() && (firstTextureReady || startupRetried))
+        return sourceUnavailable || (player.raw() != null && player.isBroken() && (firstTextureReady || startupRetried))
                 || (startupRetried && frameStats.decoded.get() == 0 && player.isEnded())
                 || noPicture()
                 || isStartupTimedOut();
     }
+    @Override public boolean isSourceUnavailable() { return sourceUnavailable; }
+    @Override public String failureReason() { return failureReason; }
     /**
      * VLC is "playing" but never produced a picture: it decoded no frames at all, or decoded them without one reaching
      * a texture while the screen is being drawn (black screen). Do not wait the full startup timeout for that.
