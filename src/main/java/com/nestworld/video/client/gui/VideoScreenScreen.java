@@ -176,7 +176,9 @@ public class VideoScreenScreen extends AbstractContainerScreen<VideoScreenMenu> 
         entries.clear(); search=null; trustBox=null; searchButton=null; protectButton=null; releaseButton=null; qualityButton=null; sortButton=null; favButton=null; favToggle=null; volumeSlider=null; skipIntro=null;
         int tab=(imageWidth-36)/4;
         View tabView=detail() ? origin : view;
-        ((CinemaButton)button("Пошук AniUA",12,30,tab,b->switchView(View.SEARCH))).selected=!construction && tabView==View.SEARCH;
+        var catalogueTab = (CinemaButton)button("Пошук AniUA",12,30,tab,b->switchView(View.SEARCH));
+        catalogueTab.selected=!construction && tabView==View.SEARCH;
+        catalogueTab.setTooltip(Tooltip.create(Component.literal("Серії: AniUA. Резерв: Mikai — https://mikai.me. Озвучення належать зазначеним командам.")));
         ((CinemaButton)button("Бібліотека",16+tab,30,tab,b->switchView(View.LIBRARY))).selected=!construction && tabView==View.LIBRARY;
         ((CinemaButton)button(tr("screen"),20+tab*2,30,tab,b->{construction=true; accessTab=false; rebuildWidgets();})).selected=construction && !accessTab;
         ((CinemaButton)button("Доступ",24+tab*3,30,tab,b->{construction=true; accessTab=true; rebuildWidgets();})).selected=construction && accessTab;

@@ -192,3 +192,60 @@ Minecraft server.
 The network protocol is now version 5; update the server and all clients together.
 Screens loaded after playback has already started are observed without creating a
 decoder from the render callback; the decoder is started on the client tick.
+
+## 2026-11-01 — Source refusal handling 1.3.14
+
+The supplied client log shows Ashdi returning HTTP 403 for several HLS playlists.
+Both the local/server relay and VLC failed on those addresses. JEI also reported
+unrelated third-party plugin errors (Sophisticated Storage, Botanical Machinery /
+MythicBotany, FTB XMod Compat / FTB Quests); these jars are outside this repo.
+
+The relay now passes an origin 4xx status to its viewer rather than changing it
+to 502. The FFmpeg HLS preflight identifies 403/410, confirms the refusal without
+Referer so VLC remains an option where only that header is rejected, and exposes
+a concise error when the source really refused both requests. VLC's post-failure
+probe also suppresses its startup retry on 403/410. The screen menu displays the
+HTTP status and offers an explicit AniUA source refresh that bypasses the normal
+15-minute episode cache; the player must select the refreshed episode again.
+
+Validation: offline Forge compile passed. Standalone localhost checks
+`tools/RelayDenialCheck.java` and `tools/HlsDenialCheck.java` passed for origin 403,
+relay propagation, and Referer-only refusal. A 403 from the external origin can
+still persist after refreshing if it has removed or restricted the media. The
+supplied log's exit code 137 does not by itself prove an out-of-memory fault.
+The offline Gradle release build passed; `build/libs/world-utilities-1.3.14.jar`
+contains the new classes and version metadata, without self-test classes. A live
+Ashdi playback and the refreshed GUI path still need a real client check.
+Follow-up: `/reloadvideo` rereads the saved file but does not re-fetch AniUA.
+`/aniua <slug>` now calls the fresh episode path as well, so an operator can
+refresh expired URLs with the existing command. The GUI button offers the same
+fresh request without operator permissions.
+
+## 2026-11-15 — Automatic AniUA source renewal 1.3.15
+
+Investigated the exact two Cyberpunk episodes in the supplied client log. Hikka
+search returns distinct season slugs. The AniUA v1 endpoint returns 161 entries
+for season one and 55 for season two; for the two failed IDs it currently supplies
+only an Ashdi player page. Those pages respond HTTP 200 and now publish video15
+HLS addresses, while the screen log contains older video14 addresses. Direct GET
+of both the old and current playlist returned HTTP 403 from Ashdi nginx, including
+with the player-page Referer. Therefore stale screen URLs are one problem, but
+fresh URLs alone cannot restore a source that refuses to serve the playlist.
+
+The client now reports a refused source once per screen and URL. The server
+refreshes the matching AniUA episode on demand, saves the updated catalogue, and
+switches the active screen to a changed address. Matching uses episode, dubbing,
+provider, and title, and refuses ambiguous matches. A five-minute server cooldown
+prevents repeated AniUA requests when the new source is still refused. A previously
+updated catalogue can also repair an old screen by the Ashdi episode ID embedded
+in the URL. Configured, validated administrator sources now take priority over
+stale AniUA URLs. Network protocol 13 requires the 1.3.15 JAR on both server and
+clients. Real Ashdi playback remains unverified because its current playlist
+answers HTTP 403 from this machine.
+
+Validation: `CatalogueSelfTest` passed for source override priority in both
+import paths, matching a refreshed episode independent of API order, and rejecting
+ambiguous matches. A clean offline Gradle build passed; the release JAR contains
+the new packet and refresh service and no self-test classes. SHA256:
+`a5f5599d48225fa7412fbba0053a583315437078653fb00cdf030a1eb6dafffd`.
+The automatic packet-to-screen path still needs a real multiplayer client check.

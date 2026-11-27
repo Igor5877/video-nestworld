@@ -57,7 +57,7 @@ public final class VideoSourceResolver {
             request = HttpRequest.newBuilder(URI.create(page))
                     .timeout(Duration.ofSeconds(15))
                     .header("Accept", "text/html,application/xhtml+xml")
-                    .header("User-Agent", "NestworldVideo/1.2 (Minecraft Forge)")
+                    .header("User-Agent", com.nestworld.video.relay.OriginHeaders.userAgentFor(page))
                     .GET().build();
         } catch (IllegalArgumentException exception) {
             return CompletableFuture.completedFuture("");

@@ -100,9 +100,29 @@ public final class AniuaApiClient {
     }
 
     private static CompletableFuture<Category> loadEpisodesUncached(String slug, Map<String, String> sources) {
+        return withBackup(loadPrimary(slug, sources), () -> MikaiApiClient.loadEpisodes(slug, sources));
+    }
+
+    static <T> CompletableFuture<T> withBackup(CompletableFuture<T> primary,
+            java.util.function.Supplier<CompletableFuture<T>> backup) {
+        return primary.handle((value, error) -> {
+            if (error == null) return CompletableFuture.completedFuture(value);
+            return backup.get().handle((fallback, fallbackError) -> {
+                if (fallbackError == null) return fallback;
+                Throwable cause = error;
+                while (cause.getCause() != null) cause = cause.getCause();
+                Throwable second = fallbackError;
+                while (second.getCause() != null) second = second.getCause();
+                throw new IllegalStateException("AniUA: " + cause.getMessage()
+                        + "; резерв Mikai: " + second.getMessage(), second);
+            });
+        }).thenCompose(java.util.function.Function.identity());
+    }
+
+    private static CompletableFuture<Category> loadPrimary(String slug, Map<String, String> sources) {
         // AniuaApi.ts:getEpisodes() uses v1/episodes?slug= (not the separate v2 endpoint).
         HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + "/v1/episodes?slug=" + slug))
-                .timeout(Duration.ofSeconds(25)).header("Accept", "application/json").GET().build();
+                .timeout(Duration.ofSeconds(10)).header("Accept", "application/json").GET().build();
         return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenCompose(response -> {
             if (response.statusCode() != 200)
                 throw new IllegalStateException("AniUA API HTTP " + response.statusCode());
@@ -112,7 +132,7 @@ public final class AniuaApiClient {
         });
     }
 
-    private static CompletableFuture<Category> parseAsync(String slug, String body, Map<String, String> sources) {
+    static CompletableFuture<Category> parseAsync(String slug, String body, Map<String, String> sources) {
         JsonElement json = JsonParser.parseString(body);
         if (!json.isJsonObject()) return CompletableFuture.failedFuture(new IllegalStateException("Некоректна відповідь AniUA"));
         JsonElement episodeElement = json.getAsJsonObject().get("episodes");
