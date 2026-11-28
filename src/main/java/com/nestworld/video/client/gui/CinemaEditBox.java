@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
-/** Search field in the menu's own style: a rounded dark well with a gold border while focused, padded like the buttons. */
+/** Search field in the menu's own style: a rounded dark well with a red border while focused, padded like the buttons. */
 final class CinemaEditBox extends EditBox {
     private static final int PAD = 7;
     private final int fieldX, fieldY, fieldWidth, fieldHeight;
@@ -19,8 +19,8 @@ final class CinemaEditBox extends EditBox {
 
     @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
         boolean focused = isFocused();
-        StarMenuPaint.round(g, fieldX, fieldY, fieldWidth, fieldHeight, 4, focused ? 0xFFE7BE70 : 0xFF48617A);
-        StarMenuPaint.round(g, fieldX + 1, fieldY + 1, fieldWidth - 2, fieldHeight - 2, 3, 0xFF15212B);
+        StarMenuPaint.round(g, fieldX, fieldY, fieldWidth, fieldHeight, 4, focused ? Theme.ACCENT : Theme.LINE);
+        StarMenuPaint.round(g, fieldX + 1, fieldY + 1, fieldWidth - 2, fieldHeight - 2, 3, Theme.WELL);
         super.renderWidget(g, mx, my, partial);
     }
 

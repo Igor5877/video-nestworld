@@ -51,7 +51,7 @@ final class AnimePoster implements AutoCloseable {
                             reader.setInput(input);
                             int w = reader.getWidth(0), h = reader.getHeight(0);
                             if (w <= 0 || h <= 0 || w > 2048 || h > 2048) return null;
-                            return reader.read(0);
+                            return smaller(reader.read(0));
                         } finally { reader.dispose(); }
                     }
                 }
@@ -65,9 +65,22 @@ final class AnimePoster implements AutoCloseable {
                 int argb = bitmap.getRGB(x,y);
                 image.setPixelRGBA(x,y,(argb & 0xff00ff00) | ((argb >> 16) & 255) | ((argb & 255) << 16));
             }
-            texture = Minecraft.getInstance().getTextureManager().register("anime_poster", new DynamicTexture(image));
+            var dynamic = new DynamicTexture(image);
+            dynamic.setFilter(true, false);   // smooth when scaled down to the panel
+            texture = Minecraft.getInstance().getTextureManager().register("anime_poster", dynamic);
             status = "";
         }));
+    }
+    /** The panel shows the poster a few hundred pixels tall: a smaller texture scales down cleanly (and uses less memory). */
+    private static java.awt.image.BufferedImage smaller(java.awt.image.BufferedImage source) {
+        if (source.getHeight() <= 600) return source;
+        int h = 600, w = Math.max(1, Math.round(source.getWidth() * (h / (float) source.getHeight())));
+        var out = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(source, 0, 0, w, h, null);
+        g.dispose();
+        return out;
     }
     @Override public void close() {
         generation++;

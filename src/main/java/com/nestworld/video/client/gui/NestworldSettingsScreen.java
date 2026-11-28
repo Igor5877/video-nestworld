@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * the mod list and the cinema menu. Everything is stored in the client config file.
  */
 public final class NestworldSettingsScreen extends Screen {
-    private static final int TEXT = 0xE8EDF2, MUTED = 0xAAB8C7, GOLD = 0xE7BE70, CELL = 40;
+    private static final int TEXT = Theme.TEXT, MUTED = Theme.MUTED, GOLD = Theme.ACCENT_TEXT, CELL = 40;
     private final Screen parent;
     private record Cell(String label, AbstractWidget widget) {}
     private final List<Cell> cells = new ArrayList<>();
@@ -169,7 +169,7 @@ public final class NestworldSettingsScreen extends Screen {
 
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
         renderBackground(g);
-        StarMenuPaint.panel(g, left, top, panelW, panelH, 0xFA1D2A36, 0xFFE7BE70);
+        StarMenuPaint.panel(g, left, top, panelW, panelH, Theme.WINDOW, Theme.ACCENT);
         g.drawString(font, "Nestworld · Налаштування відео", left + 12, top + 12, TEXT, false);
         int cellW = (panelW - 24 - (columns - 1) * 8) / columns;
         for (int i = 0; i < cells.size(); i++) {

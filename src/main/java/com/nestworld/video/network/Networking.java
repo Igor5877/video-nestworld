@@ -7,7 +7,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 public class Networking {
 
-    private static final String PROTOCOL_VERSION = "13";
+    private static final String PROTOCOL_VERSION = "14";
     public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(CinemaMod.MOD_ID, "main"),
             () -> PROTOCOL_VERSION,
@@ -57,6 +57,16 @@ public class Networking {
         INSTANCE.registerMessage(11, PacketSourceUnavailable.class,
                 PacketSourceUnavailable::encode, PacketSourceUnavailable::decode,
                 PacketSourceUnavailable::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
+        INSTANCE.registerMessage(13, PacketFrameRequest.class,
+                PacketFrameRequest::encode, PacketFrameRequest::decode, PacketFrameRequest::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
+        INSTANCE.registerMessage(14, PacketEpisodeFrame.class,
+                PacketEpisodeFrame::encode, PacketEpisodeFrame::decode, PacketEpisodeFrame::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        INSTANCE.registerMessage(12, PacketScreenHotkey.class,
+                PacketScreenHotkey::encode, PacketScreenHotkey::decode,
+                PacketScreenHotkey::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
         INSTANCE.registerMessage(8,
                 PacketCancelNext.class,

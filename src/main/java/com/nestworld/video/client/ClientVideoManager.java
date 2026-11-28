@@ -143,6 +143,8 @@ public class ClientVideoManager {
     }
 
     public java.util.Collection<Display> displays() { return activeDisplays.values(); }
+    /** Screens that have a display here (playing, paused or loading). */
+    public java.util.Set<BlockPos> screenPositions() { return java.util.Set.copyOf(activeDisplays.keySet()); }
 
     /** Screens whose stream this client could not keep up with: the video height it plays them at for the rest of the session. */
     private final Map<BlockPos, Integer> qualityCaps = new ConcurrentHashMap<>();

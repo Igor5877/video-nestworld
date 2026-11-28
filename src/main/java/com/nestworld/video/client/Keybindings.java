@@ -18,4 +18,17 @@ public class Keybindings {
             InputConstants.getKey(InputConstants.KEY_N, -1),
             "key.category.nestworldvideo"
     );
+
+    // Playback keys that work without opening the menu; unbound until the player picks keys in Controls.
+    public static final KeyMapping PLAY_PAUSE_KEY = playbackKey("play_pause");
+    public static final KeyMapping SEEK_BACK_KEY = playbackKey("seek_back");
+    public static final KeyMapping SEEK_FORWARD_KEY = playbackKey("seek_forward");
+    public static final KeyMapping SKIP_INTRO_KEY = playbackKey("skip_intro");
+    public static final KeyMapping NEXT_EPISODE_KEY = playbackKey("next_episode");
+    public static final KeyMapping VOLUME_DOWN_KEY = playbackKey("volume_down");
+    public static final KeyMapping VOLUME_UP_KEY = playbackKey("volume_up");
+
+    private static KeyMapping playbackKey(String name) {
+        return new KeyMapping("key.nestworldvideo." + name, KeyConflictContext.IN_GAME, InputConstants.UNKNOWN, "key.category.nestworldvideo");
+    }
 }

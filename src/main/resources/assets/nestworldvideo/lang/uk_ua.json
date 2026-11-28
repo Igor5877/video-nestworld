@@ -42,5 +42,12 @@
   "gui.nestworldvideo.error.facing": "Сусідні блоки дивляться в різні боки. Перестав їх в одному напрямку.",
   "gui.nestworldvideo.error.large": "Екран завеликий. Максимум — 100 × 100 блоків.",
   "gui.nestworldvideo.error.holes": "Є пропуски або виступи. Зроби суцільний прямокутник.",
-  "command.nestworldvideo.aniua.ok": "AniUA: завантажено %s (%s записів серій та озвучок)."
+  "command.nestworldvideo.aniua.ok": "AniUA: завантажено %s (%s записів серій та озвучок).",
+  "key.nestworldvideo.play_pause": "Відтворити / пауза",
+  "key.nestworldvideo.seek_back": "Назад на 10 секунд",
+  "key.nestworldvideo.seek_forward": "Вперед на 10 секунд",
+  "key.nestworldvideo.skip_intro": "Пропустити заставку",
+  "key.nestworldvideo.next_episode": "Наступна серія",
+  "key.nestworldvideo.volume_down": "Тихіше (лише для себе)",
+  "key.nestworldvideo.volume_up": "Гучніше (лише для себе)"
 }

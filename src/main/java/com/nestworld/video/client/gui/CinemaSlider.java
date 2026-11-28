@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
-/** Horizontal drag slider in the cinema style: percentage above a gold-filled track. */
+/** Horizontal drag slider in the cinema style: percentage above a red-filled track. */
 public final class CinemaSlider extends AbstractWidget {
     private final int max;
     private final IntSupplier value;
@@ -51,14 +51,14 @@ public final class CinemaSlider extends AbstractWidget {
         boolean hot = active && (isHoveredOrFocused());
         String label = active ? v + "%" : "—";
         var font = net.minecraft.client.Minecraft.getInstance().font;
-        g.drawString(font, label, getX() + (width - font.width(label)) / 2, getY() + 2, active ? 0xFFE8EDF2 : 0xFF6B7885, false);
-        StarMenuPaint.round(g, getX() + 3, trackY, inner, hot ? 5 : 4, 2, 0xFF34495C);
+        g.drawString(font, label, getX() + (width - font.width(label)) / 2, getY() + 2, active ? Theme.TEXT : Theme.DIM, false);
+        StarMenuPaint.round(g, getX() + 3, trackY, inner, hot ? 5 : 4, 2, Theme.LINE);
         if (!active) return;
         int filled = (int) (inner * (v / (double) max));
-        if (filled > 0) StarMenuPaint.round(g, getX() + 3, trackY, Math.max(3, filled), hot ? 5 : 4, 2, 0xFFE7BE70);
+        if (filled > 0) StarMenuPaint.round(g, getX() + 3, trackY, Math.max(3, filled), hot ? 5 : 4, 2, Theme.ACCENT);
         int markX = getX() + 3 + (int) (inner * (mark / (double) max));
-        if (mark > 0 && mark < max) g.fill(markX, trackY - 2, markX + 1, trackY + 6, 0xFF8FA1B3);
-        StarMenuPaint.round(g, getX() + 3 + filled - 2, trackY - 3, 5, 10, 2, hot ? 0xFFF7DE9D : 0xFFE8EDF2);
+        if (mark > 0 && mark < max) g.fill(markX, trackY - 2, markX + 1, trackY + 6, Theme.MUTED);
+        StarMenuPaint.round(g, getX() + 3 + filled - 2, trackY - 3, 5, 10, 2, hot ? 0xFFFFFFFF : Theme.TEXT);
     }
     @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }
 }

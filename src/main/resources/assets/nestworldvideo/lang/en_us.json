@@ -42,5 +42,12 @@
   "key.category.nestworldvideo": "Nestworld Video",
   "key.nestworldvideo.open_menu": "Control targeted screen",
   "key.nestworldvideo.cancel_next": "Cancel auto-play of next episode",
-  "command.nestworldvideo.aniua.ok": "AniUA: loaded %s (%s episodes)."
+  "command.nestworldvideo.aniua.ok": "AniUA: loaded %s (%s episodes).",
+  "key.nestworldvideo.play_pause": "Play / pause",
+  "key.nestworldvideo.seek_back": "Back 10 seconds",
+  "key.nestworldvideo.seek_forward": "Forward 10 seconds",
+  "key.nestworldvideo.skip_intro": "Skip the intro",
+  "key.nestworldvideo.next_episode": "Next episode",
+  "key.nestworldvideo.volume_down": "Volume down (only for you)",
+  "key.nestworldvideo.volume_up": "Volume up (only for you)"
 }

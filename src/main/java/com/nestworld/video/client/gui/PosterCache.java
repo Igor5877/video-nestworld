@@ -24,7 +24,7 @@ import java.util.concurrent.CompletableFuture;
 public final class PosterCache {
     public record Poster(ResourceLocation location, int width, int height) {}
 
-    private static final int MAX_POSTERS = 48, THUMB_HEIGHT = 220;
+    private static final int MAX_POSTERS = 48, THUMB_HEIGHT = 480;
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
             .followRedirects(HttpClient.Redirect.NEVER).build();
     /** null value = requested and not available (yet or failed); a Poster = ready. Access order gives LRU eviction. */
@@ -37,7 +37,7 @@ public final class PosterCache {
     public static Poster get(String url) {
         if (url == null || url.isBlank()) return null;
         Poster poster = CACHE.get(url);
-        if (poster != null) return poster;
+        if (poster != null || !url.startsWith("https://")) return poster;   // "frame:" pictures arrive from the server, nothing to download
         if (!CACHE.containsKey(url) && LOADING.add(url)) {
             CompletableFuture.supplyAsync(() -> download(url)).thenAccept(image ->
                     Minecraft.getInstance().execute(() -> { LOADING.remove(url); put(url, image); }));
@@ -55,7 +55,9 @@ public final class PosterCache {
             image.setPixelRGBA(x, y, (argb & 0xff00ff00) | ((argb >> 16) & 255) | ((argb & 255) << 16));
         }
         var manager = Minecraft.getInstance().getTextureManager();
-        ResourceLocation location = manager.register("poster_card", new DynamicTexture(image));
+        var texture = new DynamicTexture(image);
+        texture.setFilter(true, false);   // smooth when scaled, not blocky like block textures
+        ResourceLocation location = manager.register("poster_card", texture);
         CACHE.put(url, new Poster(location, width, height));
         var it = CACHE.entrySet().iterator();
         while (CACHE.size() > MAX_POSTERS && it.hasNext()) {
@@ -71,13 +73,15 @@ public final class PosterCache {
             // Only the image hosts used by the catalogue; no arbitrary local URLs.
             String host = uri.getHost();
             if (!"https".equals(uri.getScheme()) || host == null || uri.getUserInfo() != null
-                    || !(host.equals("cdn.hikka.io") || host.endsWith(".hikka.io") || host.equals("cdn.myanimelist.net"))) return null;
+                    || !(host.equals("cdn.hikka.io") || host.endsWith(".hikka.io") || host.equals("cdn.myanimelist.net")
+                    || host.equals("images.mikai.me") || host.equals("res.cloudinary.com")   // Mikai and AniUA: dubbing team logos
+                    || host.equals("img1.ak.crunchyroll.com") || host.equals("media.kitsu.app") || host.equals("media.kitsu.io"))) return null;   // episode pictures
             var response = HTTP.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).GET().build(),
                     HttpResponse.BodyHandlers.ofInputStream());
             try (var body = response.body()) {
                 if (response.statusCode() != 200) return null;
-                byte[] bytes = body.readNBytes(4_000_001);
-                if (bytes.length > 4_000_000) return null;
+                byte[] bytes = body.readNBytes(8_000_001);   // Kitsu's episode pictures are full-size PNGs
+                if (bytes.length > 8_000_000) return null;
                 try (var input = ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(bytes))) {
                     var readers = ImageIO.getImageReaders(input);
                     if (!readers.hasNext()) return null;

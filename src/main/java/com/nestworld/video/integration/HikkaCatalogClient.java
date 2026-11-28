@@ -83,29 +83,61 @@ public final class HikkaCatalogClient {
                 });
     }
 
-    /** Recommendations without a query: "ongoing" (airing now), "top" (best rated ever) or "new" (this and last year). 18+ titles are left out. */
+    /**
+     * Recommendations without a query. "ongoing": everything airing now, best rated first (Hikka lists about 300);
+     * "top": the best rated ever; "new": this season and the one before, most watched first. Only TV series, ONA and
+     * films (no trailers, music videos or specials); 18+ titles are left out.
+     */
     public static CompletableFuture<List<Title>> popular(String mode, List<String> hiddenRatings) {
-        JsonObject payload = new JsonObject();
-        var sort = new JsonArray();
+        var bodies = new ArrayList<JsonObject>();
+        int pages;
         switch (mode) {
-            case "ongoing" -> { var status = new JsonArray(); status.add("ongoing"); payload.add("status", status); sort.add("score:desc"); }
-            case "top" -> sort.add("score:desc");
+            case "ongoing" -> { bodies.add(filter(new String[]{"ongoing"}, "score:desc")); pages = 3; }
+            case "top" -> { bodies.add(filter(null, "score:desc")); pages = 2; }
             case "new" -> {
-                int year = java.time.Year.now().getValue();
-                var years = new JsonArray(); years.add(year - 1); years.add(year); payload.add("years", years); sort.add("scored_by:desc");
+                var today = java.time.LocalDate.now();
+                String[] seasons = {"winter", "spring", "summer", "fall"};
+                int index = (today.getMonthValue() - 1) / 3, year = today.getYear();
+                for (int back = 0; back < 2; back++) {   // this season, then the previous one (fall of last year after winter)
+                    int i = index - back, y = year;
+                    if (i < 0) { i += 4; y--; }
+                    var body = filter(new String[]{"ongoing", "finished"}, "scored_by:desc");
+                    var season = new JsonArray(); season.add(seasons[i]); body.add("season", season);
+                    var years = new JsonArray(); years.add(y); years.add(y); body.add("years", years);
+                    bodies.add(body);
+                }
+                pages = 1;
             }
             default -> { return CompletableFuture.failedFuture(new IllegalArgumentException("Невідомий розділ рекомендацій")); }
         }
-        payload.add("sort", sort);
-        var request = HttpRequest.newBuilder(URI.create("https://api.hikka.io/anime?size=40"))
-                .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
-        return jsonCached("popular:" + mode, request, DETAIL_TTL_NANOS).thenApply(root -> {
+        var requests = new ArrayList<CompletableFuture<JsonObject>>();
+        for (int b = 0; b < bodies.size(); b++)
+            for (int page = 1; page <= pages; page++) {
+                var request = HttpRequest.newBuilder(URI.create("https://api.hikka.io/anime?size=100&page=" + page))
+                        .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(bodies.get(b).toString())).build();
+                // A page past the end answers with an empty list; a failed page just leaves its titles out.
+                requests.add(jsonCached("popular:" + mode + ":" + b + ":" + page, request, DETAIL_TTL_NANOS).exceptionally(e -> new JsonObject()));
+            }
+        return CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).thenApply(ignored -> {
             var titles = new ArrayList<Title>();
-            for (Title title : parseSearch(root))
-                if (!hiddenRatings.contains(title.rating().toLowerCase(Locale.ROOT)) && titles.size() < 24) titles.add(title);
+            var seen = new java.util.HashSet<String>();
+            for (var future : requests) {
+                var root = future.join();
+                if (!root.has("list")) continue;
+                for (Title title : parseSearch(root))
+                    if (!hiddenRatings.contains(title.rating().toLowerCase(Locale.ROOT)) && seen.add(title.slug()) && titles.size() < 300) titles.add(title);
+            }
+            if (titles.isEmpty()) throw new IllegalStateException("Hikka не повернула рекомендацій");
             return (List<Title>) titles;
         });
+    }
+    private static JsonObject filter(String[] status, String order) {
+        var body = new JsonObject();
+        if (status != null) { var array = new JsonArray(); for (String s : status) array.add(s); body.add("status", array); }
+        var types = new JsonArray(); for (String t : new String[]{"tv", "ona", "movie"}) types.add(t); body.add("media_type", types);
+        var sort = new JsonArray(); sort.add(order); body.add("sort", sort);
+        return body;
     }
 
     /** Clear remote metadata after a manual refresh or provider change. */

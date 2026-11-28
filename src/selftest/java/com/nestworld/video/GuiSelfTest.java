@@ -35,6 +35,8 @@ public class GuiSelfTest {
     static long start = System.nanoTime();
     static volatile Throwable failure;
     static final boolean PLAY = Boolean.getBoolean("nestworldvideo.guiplay");
+    /** -Pguiview: the window stays visible and the game stays open after the screenshots, to try the menu by hand. */
+    static final boolean VIEW = Boolean.getBoolean("nestworldvideo.guiview");
     static final boolean RELAY = Boolean.getBoolean("nestworldvideo.guirelay");
     static final String PLAY_URL = RELAY ? "http://127.0.0.1:18080/smpte.m3u8" : "file:///tmp/claude-0/spike/media/smpte.m3u8";
     static {
@@ -96,6 +98,18 @@ public class GuiSelfTest {
     static List<Category> library() {
         List<Category> all = new ArrayList<>();
         all.add(catalogue());
+        {   // a real Hikka slug: the voices tab fetches these teams' logos from Mikai (needs the internet)
+            List<Video> videos = new ArrayList<>();
+            for (String team : new String[]{"Inari", "Amanogawa", "Glass Moon (GM)", "Glass Moon SUB", "Робота Голосом", "FanVoxUA", "TuTaZaSho"})
+                for (int e = 1; e <= 4; e++) {
+                    var v = new Video("Епізод " + e + " — " + team, "", "https://example.invalid/frieren/" + team.hashCode() + "/" + e + ".m3u8", "", "");
+                    v.setEpisodeInfo(String.valueOf(e), team, "Проводжальниця Фрірен", "ashdi");
+                    videos.add(v);
+                }
+            var frieren = new Category("AniUA:sousou-no-frieren-ad4e3e", videos);
+            frieren.setDetails("Проводжальниця Фрірен", "", "Сезон 1");
+            all.add(frieren);
+        }
         String[][] shows = {
             {"Котяча вдячність", "Фільм", "1"}, {"Убивця демонів: До селища ковалів", "Сезон 3", "11"},
             {"Місто Демонів: Шінджюку", "Окремий реліз", "13"}, {"Демоничка з нашого району — 2 сезон", "Сезон 2", "12"},
@@ -140,10 +154,10 @@ public class GuiSelfTest {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (!Boolean.getBoolean("nestworldvideo.guitest") || event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getInstance();
-        GLFW.glfwHideWindow(mc.getWindow().getWindow());
+        if (!VIEW) GLFW.glfwHideWindow(mc.getWindow().getWindow());
         mc.options.pauseOnLostFocus = false;
         if (failure != null) { failure.printStackTrace(); System.out.println("NESTWORLD GUI TEST FAIL"); mc.stop(); return; }
-        if (System.nanoTime() - start > 900_000_000_000L) { System.out.println("NESTWORLD GUI TEST TIMEOUT"); mc.stop(); return; }
+        if (!VIEW && System.nanoTime() - start > 900_000_000_000L) { System.out.println("NESTWORLD GUI TEST TIMEOUT"); mc.stop(); return; }
         if (!launched && mc.screen instanceof TitleScreen && mc.getOverlay() == null) {
             launched = true;
             if (STUB) com.nestworld.video.content.ContentConfig.ADULT_DEFAULT.set("nobody");
@@ -467,6 +481,22 @@ public class GuiSelfTest {
                 }
                 mc.setScreen(new VideoScreenScreen(new VideoScreenMenu(0, mc.player.getInventory(), be), mc.player.getInventory(), Component.literal("Керування екраном")));
             }
+            if (VIEW) {   // show the Frieren voices (team logos), then the person at the window drives the menu
+                if (ticks == 60) click("Головна");
+                if (ticks == 90) capture = 1;
+                if (ticks == 95) mc.screen.keyPressed(264, 0, 0);    // keyboard: Down into the grid, Right, Down
+                if (ticks == 97) mc.screen.keyPressed(262, 0, 0);
+                if (ticks == 99) mc.screen.keyPressed(264, 0, 0);
+                if (ticks == 115) capture = 4;
+                if (ticks == 118) { mc.screen.setFocused(null); mc.screen.mouseScrolled(mc.getWindow().getGuiScaledWidth() / 2.0, mc.getWindow().getGuiScaledHeight() / 2.0, 10); }   // back to the top
+                if (ticks == 122) mc.screen.mouseScrolled(mc.getWindow().getGuiScaledWidth() / 2.0, mc.getWindow().getGuiScaledHeight() / 2.0, -1.5);
+                if (ticks == 128) capture = 5;   // the page scrolled a little: "continue" moves up with the grid
+                if (ticks == 130) click("Бібліотека");
+                if (ticks == 150) capture = 2;
+                if (ticks == 160) click("Проводжальниця Фрірен");
+                if (ticks == 230) capture = 3;
+                return;
+            }
             if (PLAY) {
                 if (ticks == 45) mc.getSingleplayerServer().execute(() -> ((VideoScreenBlockEntity) mc.getSingleplayerServer().overworld().getBlockEntity(ORIGIN)).play());
                 var display = com.nestworld.video.client.ClientVideoManager.getInstance().getDisplay(ORIGIN);
@@ -589,7 +619,7 @@ public class GuiSelfTest {
                 if (ticks == 90) capture = 1;                   // access tab
                 if (ticks == 100) click("Екран");
                 if (ticks == 120) capture = 2;                  // build tab without the session buttons
-                if (ticks == 130) click("Пошук AniUA");
+                if (ticks == 130) click("Головна");
                 if (ticks == 150) capture = 3;                  // browser: controls greyed out when locked
                 if (ticks == 160) { System.out.println("NESTWORLD GUI TEST PASS"); mc.stop(); }
                 return;
@@ -613,12 +643,12 @@ public class GuiSelfTest {
                 return;
             }
             if (ticks == 70) capture = 1;                       // episode list
-            if (ticks == 90) click("Пошук AniUA");
+            if (ticks == 90) click("Головна");
             if (ticks == 110) capture = 2;                      // search tab
             if (ticks == 120) {                                 // click "↩ До списку серій" on the now-playing card
                 var scr = mc.screen;
                 int left = field(scr, "leftPos"), top = field(scr, "topPos"), w = field(scr, "imageWidth"), h = field(scr, "imageHeight");
-                double x = left + w - 12 - 30, y = top + h - 84 + 23;
+                double x = left + w - 8 - 8 - 15, y = top + h - 8 - 64 + 22;   // the right-hand link on the player bar
                 if (!scr.mouseClicked(x, y, 0)) throw new AssertionError("link click not handled");
             }
             if (ticks == 140) {
@@ -632,7 +662,7 @@ public class GuiSelfTest {
             if (ticks == 220) capture = 5;                      // library as cards
             if (ticks == 230) click("Старша школа DxD");        // open the release: voices as cards
             if (ticks == 250) capture = 6;
-            if (ticks == 270) { System.out.println("NESTWORLD GUI TEST PASS"); mc.stop(); }
+            if (ticks == 270) { System.out.println("NESTWORLD GUI TEST PASS"); if (!VIEW) mc.stop(); }
         } catch (Throwable t) { failure = t; }
     }
 

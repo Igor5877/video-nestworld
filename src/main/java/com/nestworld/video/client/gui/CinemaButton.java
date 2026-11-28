@@ -7,33 +7,46 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Flat, left-aligned rows keep long release names and episode numbers easy to scan.
- * {@code selected} marks the current tab/episode (gold accent), {@code primary} the main action (warm fill).
+ * {@code selected} marks the current tab/episode (red outline), {@code primary} the main action (red fill).
  */
 public final class CinemaButton extends Button {
-    private static final int GOLD = 0xFFE7BE70;
-    public boolean selected, primary, centered;
+    /** {@code nav}: a sidebar entry, flat until hovered; selected shows a red bar on its left. */
+    public boolean selected, primary, centered, nav;
+    /** A pixel icon before the label ({@link Icons}); {@code iconOnly} hides the label (it still names the button), {@code iconOutline} draws only its edge. */
+    public String[] icon;
+    public boolean iconOnly, iconOutline;
 
     public CinemaButton(Component label, int x, int y, int w, OnPress action) {
         super(x,y,w,20,label,action,DEFAULT_NARRATION);
     }
     @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
         boolean focus = isHoveredOrFocused();
-        int fill = !active ? 0xFF25323E
-                : primary ? (focus ? 0xFF7A6228 : 0xFF5F4D22)
-                : selected ? (focus ? 0xFF4C6A86 : 0xFF3F5B77)
-                : focus ? 0xFF48617A : 0xFF34495C;
-        StarMenuPaint.round(g,getX(),getY(),width,height,4,fill);
-        int strip = !active ? 0xFF45515B : (selected || primary || focus) ? GOLD : 0xFF6886A0;
-        StarMenuPaint.round(g,getX(),getY(),2,height,1,strip);
-        if (selected && active) StarMenuPaint.round(g,getX()+4,getY()+height-2,width-8,2,1,GOLD);
+        int fill = !active ? Theme.DISABLED
+                : primary ? (focus ? Theme.ACCENT_HOVER : Theme.ACCENT)
+                : selected ? Theme.ACCENT_SOFT
+                : nav ? (focus ? Theme.BUTTON : 0)
+                : focus ? Theme.BUTTON_HOVER : Theme.BUTTON;
+        if (selected && active && !primary) StarMenuPaint.round(g,getX(),getY(),width,height,2,Theme.ACCENT);
+        StarMenuPaint.round(g,getX()+(selected && active && !primary ? 1 : 0),getY()+(selected && active && !primary ? 1 : 0),
+                width-(selected && active && !primary ? 2 : 0),height-(selected && active && !primary ? 2 : 0),2,fill);
+        if (nav && selected && active) StarMenuPaint.round(g,getX(),getY()+3,3,height-6,1,Theme.ACCENT);
         var font = Minecraft.getInstance().font;
-        String label = getMessage().getString();
-        int color = !active ? 0xFF85919C : selected || primary ? 0xFFF7DE9D : 0xFFE8EDF2;
-        if (centered || width <= 30) {
-            g.drawString(font,label,getX()+(width-font.width(label))/2,getY()+6,color,false);
+        String label = iconOnly ? "" : getMessage().getString();
+        int color = !active ? Theme.DIM : primary ? 0xFFFFFFFF : selected ? Theme.TEXT : nav ? Theme.MUTED : Theme.TEXT;
+        if (nav && focus && active) color = Theme.TEXT;
+        int iconColor = nav && selected && active ? Theme.ACCENT_TEXT : color;
+        int iw = icon == null ? 0 : Icons.SIZE + (label.isEmpty() ? 0 : 5);
+        int ty = getY() + (height - 8) / 2, iy = getY() + (height - Icons.SIZE) / 2;
+        if (centered || width <= 30 || label.isEmpty()) {
+            int x = getX() + (width - iw - font.width(label)) / 2;
+            if (icon != null) Icons.draw(g, icon, x, iy, iconColor, iconOutline);
+            g.drawString(font, label, x + iw, ty, color, false);
             return;
         }
-        if (font.width(label) > width-14) label = font.plainSubstrByWidth(label,Math.max(1,width-22)) + "…";
-        g.drawString(font,label,getX()+7,getY()+6,color,false);
+        int x = getX() + (nav ? 9 : 7);
+        if (icon != null) { Icons.draw(g, icon, x, iy, iconColor, iconOutline); x += iw; }
+        int room = getX() + width - 7 - x;
+        if (font.width(label) > room) label = font.plainSubstrByWidth(label, Math.max(1, room - 8)) + "…";
+        g.drawString(font, label, x, ty, color, false);
     }
 }
